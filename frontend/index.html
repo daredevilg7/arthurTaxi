@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Такси — Микросервисная платформа</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; max-width: 1200px; margin: 0 auto; padding: 20px; background: #f5f5f5; }
+        h1, .api-link { text-align: center; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+        .card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 20px; box-shadow: 0 2px 4px rgba(0,0,0,.08); }
+        .card h3 { margin-top: 0; border-bottom: 2px solid #3498db; padding-bottom: 8px; }
+        .ok { color: #27ae60; font-weight: bold; }
+        .fail { color: #e74c3c; font-weight: bold; }
+        button { background: #3498db; color: #fff; border: none; padding: 8px 14px; border-radius: 4px; cursor: pointer; margin: 4px 4px 0 0; }
+        button:hover { background: #2980b9; }
+        pre { background: #ecf0f1; padding: 10px; border-radius: 4px; font-size: 12px; white-space: pre-wrap; max-height: 260px; overflow: auto; }
+    </style>
+</head>
+<body>
+    <h1>🚕 Такси — Микросервисная платформа</h1>
+    <p class="api-link"><a href="/docs/">Открыть Swagger UI</a></p>
+    <div class="grid" id="grid"></div>
+
+    <script>
+        const services = [
+            { name: '👨‍✈️ Drivers Service', url: '/drivers',
+              calls: [['Список водителей', '/api/v1/drivers']] },
+            { name: '💰 Pricing Service', url: '/pricing',
+              calls: [['Список тарифов', '/api/v1/tariffs']] },
+            { name: '🚗 Trips Service', url: '/trips',
+              calls: [['Список поездок', '/api/v1/trips']] },
+        ];
+
+        const grid = document.getElementById('grid');
+
+        services.forEach((s, i) => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            grid.appendChild(card);
+
+            // Проверка живости через /health
+            fetch(s.url + '/health')
+                .then(r => r.json())
+                .then(d => {
+                    card.innerHTML = `<h3>${s.name}</h3>
+                        <p class="ok">✅ ${d.status} (${d.service})</p>
+                        <div>${s.calls.map(c =>
+                            `<button onclick="call(${i}, '${c[1]}')">${c[0]}</button>`).join('')}
+                        </div>
+                        <pre id="out-${i}" style="display:none"></pre>`;
+                })
+                .catch(e => {
+                    card.innerHTML = `<h3>${s.name}</h3><p class="fail">❌ Сервис недоступен: ${e.message}</p>`;
+                });
+        });
+
+        async function call(i, path) {
+            const out = document.getElementById('out-' + i);
+            out.style.display = 'block';
+            out.textContent = 'Загрузка...';
+            try {
+                const r = await fetch(services[i].url + path);
+                out.textContent = `HTTP ${r.status}\n` + JSON.stringify(await r.json(), null, 2);
+            } catch (e) {
+                out.textContent = 'Ошибка: ' + e.message;
+            }
+        }
+    </script>
+</body>
+</html>

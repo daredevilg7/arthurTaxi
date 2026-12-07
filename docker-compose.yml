@@ -1,0 +1,77 @@
+name: taxi_project
+
+x-api: &api
+  environment: &db-connection
+    DB_HOST: db
+    DB_PORT: "5432"
+    DB_NAME: ${POSTGRES_DB:-taxi}
+    DB_USER: ${POSTGRES_USER:-taxi}
+    DB_PASS: ${POSTGRES_PASSWORD:-taxi-local-dev}
+  depends_on:
+    db:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/health', timeout=2).close()"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+    start_period: 5s
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-taxi}
+      POSTGRES_USER: ${POSTGRES_USER:-taxi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-taxi-local-dev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  drivers_service:
+    <<: *api
+    build: ./drivers_service
+    ports:
+      - "127.0.0.1:5001:5000"
+
+  pricing_service:
+    <<: *api
+    build: ./pricing_service
+    ports:
+      - "127.0.0.1:5002:5000"
+
+  trips_service:
+    <<: *api
+    build: ./trips_service
+    environment:
+      <<: *db-connection
+      DRIVERS_SERVICE_URL: http://drivers_service:5000
+      PRICING_SERVICE_URL: http://pricing_service:5000
+    ports:
+      - "127.0.0.1:5003:5000"
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      drivers_service:
+        condition: service_healthy
+      pricing_service:
+        condition: service_healthy
+      trips_service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "for path in docs/ openapi.yaml drivers/health pricing/health trips/health; do wget -q -O /dev/null http://127.0.0.1/$$path || exit 1; done"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  pgdata:

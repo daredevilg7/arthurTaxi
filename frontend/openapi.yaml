@@ -1,0 +1,546 @@
+openapi: 3.0.3
+info:
+  title: Taxi API
+  version: 1.0.0
+  description: |
+    API учебного проекта такси. Запросы из Swagger UI идут через локальный шлюз.
+    Для проверки сценария создайте тариф, водителя и поездку с кодом этого тарифа.
+    Затем назначьте водителя, начните и завершите поездку, чтобы получить её стоимость.
+servers:
+  - url: /
+tags:
+  - name: Водители
+  - name: Тарифы и стоимость
+  - name: Поездки
+
+paths:
+  /drivers/health:
+    get:
+      operationId: driversHealth
+      tags: [Водители]
+      summary: Проверить доступность сервиса водителей
+      responses:
+        '200': {$ref: '#/components/responses/Health'}
+  /drivers/api/v1/drivers:
+    get:
+      operationId: listDrivers
+      tags: [Водители]
+      summary: Получить список водителей
+      responses:
+        '200':
+          description: Список водителей
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Driver'}
+    post:
+      operationId: createDriver
+      tags: [Водители]
+      summary: Зарегистрировать водителя
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DriverCreate'}
+            example: {driver_reference: demo-driver-1, display_name: Иван, vehicle_reference: demo-auto-1, vehicle_type: sedan}
+      responses:
+        '201': {$ref: '#/components/responses/Driver'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /drivers/api/v1/drivers/{driver_id}:
+    parameters: [{$ref: '#/components/parameters/DriverId'}]
+    get:
+      operationId: getDriver
+      tags: [Водители]
+      summary: Получить водителя
+      responses:
+        '200': {$ref: '#/components/responses/Driver'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      operationId: updateDriver
+      tags: [Водители]
+      summary: Изменить данные или статус водителя
+      description: Во время поездки можно изменять данные профиля. Статус on_trip устанавливает сервис поездок через назначение.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DriverPatch'}
+            example: {display_name: Иван Петров}
+      responses:
+        '200': {$ref: '#/components/responses/Driver'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      operationId: deleteDriver
+      tags: [Водители]
+      summary: Удалить водителя
+      description: Удаление доступно водителю без активной поездки. В истории поездок сохраняется прежний идентификатор водителя.
+      responses:
+        '204': {description: Водитель удалён}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /drivers/internal/v1/drivers/{driver_id}/assign:
+    parameters: [{$ref: '#/components/parameters/DriverId'}]
+    post:
+      operationId: assignDriverInternally
+      tags: [Водители]
+      summary: Зарезервировать водителя для поездки
+      description: Служебный вызов сервиса поездок. Для обычного сценария используйте назначение водителя в разделе «Поездки».
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TripIdBody'}
+            example: {trip_id: 1}
+      responses:
+        '200': {$ref: '#/components/responses/Driver'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /drivers/internal/v1/drivers/{driver_id}/release:
+    parameters: [{$ref: '#/components/parameters/DriverId'}]
+    post:
+      operationId: releaseDriverInternally
+      tags: [Водители]
+      summary: Освободить водителя
+      description: Служебный вызов. Сервис поездок передаёт trip_id, чтобы освободить водителя только от этой поездки.
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TripIdBody'}
+            example: {trip_id: 1}
+      responses:
+        '200': {$ref: '#/components/responses/Driver'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /pricing/health:
+    get:
+      operationId: pricingHealth
+      tags: [Тарифы и стоимость]
+      summary: Проверить доступность сервиса тарифов
+      responses:
+        '200': {$ref: '#/components/responses/Health'}
+  /pricing/api/v1/tariffs:
+    get:
+      operationId: listTariffs
+      tags: [Тарифы и стоимость]
+      summary: Получить список действующих тарифов
+      responses:
+        '200':
+          description: Список действующих тарифов
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Tariff'}
+    post:
+      operationId: createTariff
+      tags: [Тарифы и стоимость]
+      summary: Создать тариф
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Tariff'}
+            example: {code: DEMO-STANDARD, base_fare_minor: 10000, per_km_minor: 2500, per_minute_minor: 500, minimum_fare_minor: 15000, currency: RUB}
+      responses:
+        '201': {$ref: '#/components/responses/Tariff'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /pricing/api/v1/tariffs/{tariff_code}:
+    parameters:
+      - name: tariff_code
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/TariffCode'}
+        example: DEMO-STANDARD
+    get:
+      operationId: getTariff
+      tags: [Тарифы и стоимость]
+      summary: Получить действующий тариф
+      responses:
+        '200': {$ref: '#/components/responses/Tariff'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      operationId: updateTariff
+      tags: [Тарифы и стоимость]
+      summary: Изменить расценки тарифа
+      description: Уже рассчитанная стоимость поездок сохраняется.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TariffPatch'}
+            example: {per_km_minor: 2800}
+      responses:
+        '200': {$ref: '#/components/responses/Tariff'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      operationId: archiveTariff
+      tags: [Тарифы и стоимость]
+      summary: Удалить тариф из каталога
+      description: Тариф архивируется. Сервис расчёта сохраняет доступ к его ставкам для поездок с этим кодом.
+      responses:
+        '204': {description: Тариф архивирован}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /pricing/api/v1/trips/{trip_id}/fare:
+    parameters: [{$ref: '#/components/parameters/TripId'}]
+    get:
+      operationId: getFare
+      tags: [Тарифы и стоимость]
+      summary: Получить рассчитанную стоимость поездки
+      responses:
+        '200': {$ref: '#/components/responses/Fare'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /pricing/internal/v1/events/trip-completed:
+    post:
+      operationId: processCompletedTrip
+      tags: [Тарифы и стоимость]
+      summary: Принять событие завершения поездки
+      description: Служебный вызов сервиса поездок. При повторе обработанного события возвращается сохранённая стоимость.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TripCompletedEvent'}
+            example:
+              event_id: demo-event-1
+              event_type: TripCompleted
+              trip_id: 1
+              tariff_code: DEMO-STANDARD
+              actual_distance_m: 12500
+              actual_duration_seconds: 1500
+              completed_at: '2026-01-01T10:00:00Z'
+      responses:
+        '200': {$ref: '#/components/responses/Fare'}
+        '201': {$ref: '#/components/responses/Fare'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /trips/health:
+    get:
+      operationId: tripsHealth
+      tags: [Поездки]
+      summary: Проверить доступность сервиса поездок
+      responses:
+        '200': {$ref: '#/components/responses/Health'}
+  /trips/api/v1/trips:
+    get:
+      operationId: listTrips
+      tags: [Поездки]
+      summary: Получить список поездок
+      responses:
+        '200':
+          description: Список поездок
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Trip'}
+    post:
+      operationId: createTrip
+      tags: [Поездки]
+      summary: Создать поездку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TripCreate'}
+            example: {trip_reference: demo-trip-1, rider_reference: demo-rider-1, origin_zone: A, destination_zone: B, tariff_code: DEMO-STANDARD}
+      responses:
+        '201': {$ref: '#/components/responses/Trip'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /trips/api/v1/trips/{trip_id}:
+    parameters: [{$ref: '#/components/parameters/TripId'}]
+    get:
+      operationId: getTrip
+      tags: [Поездки]
+      summary: Получить поездку
+      responses:
+        '200': {$ref: '#/components/responses/Trip'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      operationId: updateTrip
+      tags: [Поездки]
+      summary: Изменить пассажира, маршрут или тариф
+      description: Изменения доступны для поездок в статусе requested.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TripPatch'}
+            example: {destination_zone: C}
+      responses:
+        '200': {$ref: '#/components/responses/Trip'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+    delete:
+      operationId: deleteTrip
+      tags: [Поездки]
+      summary: Удалить заявку на поездку
+      description: Удаление доступно для статуса requested до назначения водителя.
+      responses:
+        '204': {description: Поездка удалена}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /trips/api/v1/trips/{trip_id}/assign:
+    parameters: [{$ref: '#/components/parameters/TripId'}]
+    post:
+      operationId: assignTrip
+      tags: [Поездки]
+      summary: Назначить водителя на поездку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [driver_id]
+              properties:
+                driver_id: {$ref: '#/components/schemas/PositiveInt'}
+            example: {driver_id: 1}
+      responses:
+        '200': {$ref: '#/components/responses/Trip'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {description: Сервис водителей недоступен}
+        '504': {description: Сервис водителей не ответил вовремя}
+  /trips/api/v1/trips/{trip_id}/start:
+    parameters: [{$ref: '#/components/parameters/TripId'}]
+    post:
+      operationId: startTrip
+      tags: [Поездки]
+      summary: Начать поездку с назначенным водителем
+      responses:
+        '200': {$ref: '#/components/responses/Trip'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /trips/api/v1/trips/{trip_id}/complete:
+    parameters: [{$ref: '#/components/parameters/TripId'}]
+    post:
+      operationId: completeTrip
+      tags: [Поездки]
+      summary: Завершить поездку и запросить расчёт стоимости
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TripComplete'}
+            example: {actual_distance_m: 12500, actual_duration_seconds: 1500}
+      responses:
+        '200': {$ref: '#/components/responses/Trip'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /trips/api/v1/trips/{trip_id}/cancel:
+    parameters: [{$ref: '#/components/parameters/TripId'}]
+    post:
+      operationId: cancelTrip
+      tags: [Поездки]
+      summary: Отменить поездку до её начала
+      responses:
+        '200': {$ref: '#/components/responses/Trip'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+components:
+  parameters:
+    DriverId:
+      name: driver_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/PositiveInt'}
+      example: 1
+    TripId:
+      name: trip_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/PositiveInt'}
+      example: 1
+  responses:
+    Health:
+      description: Сервис отвечает
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status, service]
+            properties:
+              status: {type: string, example: healthy}
+              service: {type: string, example: trips_service}
+    Driver:
+      description: Данные водителя
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Driver'}
+    Tariff:
+      description: Тариф
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Tariff'}
+    Fare:
+      description: Рассчитанная стоимость
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Fare'}
+    Trip:
+      description: Данные поездки
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Trip'}
+    InvalidInput:
+      description: Некорректное тело запроса
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Conflict:
+      description: Действие невозможно в текущем состоянии или запись уже существует
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    PositiveInt:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 2147483647
+    NonnegativeInt:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 2147483647
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+    DriverCreate:
+      type: object
+      required: [driver_reference, display_name, vehicle_reference, vehicle_type]
+      properties:
+        driver_reference: {type: string, maxLength: 100}
+        display_name: {type: string, maxLength: 100}
+        vehicle_reference: {type: string, maxLength: 100}
+        vehicle_type: {type: string, maxLength: 50}
+    DriverPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        display_name: {type: string, maxLength: 100}
+        vehicle_reference: {type: string, maxLength: 100}
+        vehicle_type: {type: string, maxLength: 50}
+        status: {type: string, enum: [available, offline, blocked]}
+    Driver:
+      allOf:
+        - {$ref: '#/components/schemas/DriverCreate'}
+        - type: object
+          required: [id, status, current_trip_id]
+          properties:
+            id: {$ref: '#/components/schemas/PositiveInt'}
+            status: {type: string, enum: [available, on_trip, offline, blocked]}
+            current_trip_id: {type: integer, nullable: true}
+    TripIdBody:
+      type: object
+      required: [trip_id]
+      properties:
+        trip_id: {$ref: '#/components/schemas/PositiveInt'}
+    TariffCode:
+      type: string
+      maxLength: 50
+      pattern: '^[^/]+$'
+    Tariff:
+      type: object
+      required: [code, base_fare_minor, per_km_minor, per_minute_minor, minimum_fare_minor]
+      properties:
+        code: {$ref: '#/components/schemas/TariffCode'}
+        base_fare_minor: {$ref: '#/components/schemas/NonnegativeInt'}
+        per_km_minor: {$ref: '#/components/schemas/NonnegativeInt'}
+        per_minute_minor: {$ref: '#/components/schemas/NonnegativeInt'}
+        minimum_fare_minor: {$ref: '#/components/schemas/NonnegativeInt'}
+        currency: {type: string, maxLength: 10, default: RUB}
+    TariffPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        base_fare_minor: {$ref: '#/components/schemas/NonnegativeInt'}
+        per_km_minor: {$ref: '#/components/schemas/NonnegativeInt'}
+        per_minute_minor: {$ref: '#/components/schemas/NonnegativeInt'}
+        minimum_fare_minor: {$ref: '#/components/schemas/NonnegativeInt'}
+        currency: {type: string, maxLength: 10}
+    Fare:
+      type: object
+      required: [trip_id, distance_units, duration_units, amount_minor, currency]
+      properties:
+        trip_id: {$ref: '#/components/schemas/PositiveInt'}
+        distance_units: {$ref: '#/components/schemas/NonnegativeInt'}
+        duration_units: {$ref: '#/components/schemas/NonnegativeInt'}
+        amount_minor: {type: integer, format: int64, minimum: 0, description: Сумма в минимальных денежных единицах}
+        currency: {type: string}
+    TripCreate:
+      type: object
+      required: [trip_reference, rider_reference, origin_zone, destination_zone, tariff_code]
+      properties:
+        trip_reference: {type: string, maxLength: 100}
+        rider_reference: {type: string, maxLength: 100}
+        origin_zone: {type: string, maxLength: 50}
+        destination_zone: {type: string, maxLength: 50}
+        tariff_code: {type: string, maxLength: 50}
+    TripPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        rider_reference: {type: string, maxLength: 100}
+        origin_zone: {type: string, maxLength: 50}
+        destination_zone: {type: string, maxLength: 50}
+        tariff_code: {type: string, maxLength: 50}
+    Trip:
+      allOf:
+        - {$ref: '#/components/schemas/TripCreate'}
+        - type: object
+          required: [id, driver_id, status, fare_status, actual_distance_m, actual_duration_seconds, created_at]
+          properties:
+            id: {$ref: '#/components/schemas/PositiveInt'}
+            driver_id: {type: integer, nullable: true}
+            status: {type: string, enum: [requested, driver_assigned, in_progress, completed, cancelled]}
+            fare_status: {type: string, enum: [not_requested, pending, calculated, failed]}
+            actual_distance_m: {type: integer, nullable: true, minimum: 0}
+            actual_duration_seconds: {type: integer, nullable: true, minimum: 0}
+            created_at: {type: string, nullable: true, example: '2026-01-01T10:00:00'}
+    TripComplete:
+      type: object
+      required: [actual_distance_m, actual_duration_seconds]
+      properties:
+        actual_distance_m: {$ref: '#/components/schemas/NonnegativeInt'}
+        actual_duration_seconds: {$ref: '#/components/schemas/NonnegativeInt'}
+    TripCompletedEvent:
+      type: object
+      required: [event_id, event_type, trip_id, tariff_code, actual_distance_m, actual_duration_seconds, completed_at]
+      properties:
+        event_id: {type: string, maxLength: 100}
+        event_type: {type: string, maxLength: 50, example: TripCompleted}
+        trip_id: {$ref: '#/components/schemas/PositiveInt'}
+        tariff_code: {type: string, maxLength: 50}
+        actual_distance_m: {$ref: '#/components/schemas/NonnegativeInt'}
+        actual_duration_seconds: {$ref: '#/components/schemas/NonnegativeInt'}
+        completed_at: {type: string, format: date-time}
